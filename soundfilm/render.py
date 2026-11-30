@@ -80,7 +80,8 @@ def mux(parts: list[Path], dst: Path, track: Path, t0: float, dur: float, bitrat
     """Join the video segments (stream copy) and add the soundtrack, trimmed to [t0, t0 + dur) exactly, after
     `lead` seconds of silence (the title card)."""
     lst = dst.with_suffix(".txt")
-    lst.write_text("".join("file '{}'\n".format(str(p).replace("'", "'\\''")) for p in parts))
+    # absolute paths: the concat demuxer reads relative ones from the list's own folder, not the cwd
+    lst.write_text("".join("file '{}'\n".format(str(Path(p).resolve()).replace("'", "'\\''")) for p in parts))
     delay = f"aresample=48000,adelay=delays={int(round(lead * 48000))}S:all=1," if lead > 0 else ""
     af_chain = (f"atrim=start={t0:.6f}:duration={dur:.6f},asetpts=PTS-STARTPTS,{delay}"
                 f"apad=whole_dur={lead + dur:.6f}")

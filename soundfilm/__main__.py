@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import HERE
 
-COMMANDS = ("render", "analyze", "plot", "verify", "stills", "testgen", "selftest", "dashboard", "sort")
+COMMANDS = ("render", "analyze", "plot", "verify", "stills", "testgen", "selftest", "dashboard", "sort", "split")
 
 
 def _root_cfg(a):
@@ -88,6 +88,29 @@ def cmd_sort(a):
     from . import sortimages
     root, cfg, _ = _root_cfg(a)
     sortimages.sort_photos([Path(x) for x in a.sources], root, cfg, a.texture_share, a.max_side, a.dry_run)
+
+
+def cmd_split(a):
+    from . import splitclips
+    root, cfg, _ = _root_cfg(a)
+    if a.seconds:
+        cfg["clips"]["split"]["seconds"] = a.seconds
+    paths = None
+    if a.videos:
+        paths = []
+        for v in a.videos:
+            p = Path(v).expanduser().resolve()
+            if not p.is_file() or p.parent.name not in splitclips.FOLDERS or p.parent.parent != (root / cfg["paths"]["images"]).resolve():
+                raise SystemExit(f"{v}: give videos that are in {cfg['paths']['images']}/inbox, bright, texture or dark")
+            paths.append(p)
+    elif not cfg["clips"]["split"]["enabled"]:
+        print("clips.split.enabled is false; name the videos to cut them anyway")
+        return 0
+    r = splitclips.split_all(root, cfg, paths, force=bool(a.videos), dry_run=a.dry_run)
+    if not r["split"] and not r["errors"]:
+        print(f"Nothing to cut: no video in the inbox or the pools is longer than {cfg['clips']['split']['longer_than']:g} s"
+              if paths is None else "Nothing to cut.")
+    return 1 if r["errors"] else 0
 
 
 def cmd_dashboard(a):
@@ -184,6 +207,11 @@ def main(argv=None):
     s.add_argument("--max-side", type=int, default=2560, help="long side of the copies in pixels (default 2560)")
     s.add_argument("--dry-run", action="store_true", help="score and write the report/contact sheet, copy nothing")
     s.set_defaults(fn=cmd_sort)
+    s = sub.add_parser("split", parents=[common], help="cut long videos in images/inbox and the pools into pieces")
+    s.add_argument("videos", nargs="*", help="just these videos (cut even when shorter than clips.split.longer_than)")
+    s.add_argument("--seconds", type=float, help="piece length (default clips.split.seconds)")
+    s.add_argument("--dry-run", action="store_true", help="show where the cuts would go, change nothing")
+    s.set_defaults(fn=cmd_split)
     s = sub.add_parser("dashboard", parents=[common], help="the browser dashboard (http://127.0.0.1:8778)")
     s.add_argument("--port", type=int, default=8778)
     s.add_argument("--no-open", action="store_true", help="don't open a browser tab")

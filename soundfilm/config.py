@@ -99,6 +99,11 @@ def _check(cfg: dict) -> None:
         raise SystemExit(f"config: clips.clock must be shots, film or random, not {c['clock']!r}")
     if not 0 <= float(c["speed"]) <= 8:
         raise SystemExit(f"config: clips.speed must be between 0 and 8, not {c['speed']!r}")
+    sp = c["split"]
+    if not 1 <= float(sp["seconds"]) <= 60:
+        raise SystemExit(f"config: clips.split.seconds must be between 1 and 60, not {sp['seconds']!r}")
+    if float(sp["longer_than"]) < float(sp["seconds"]):
+        raise SystemExit("config: clips.split.longer_than can't be less than clips.split.seconds (the piece length)")
 
 
 def digest(obj) -> str:

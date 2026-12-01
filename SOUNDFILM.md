@@ -104,6 +104,28 @@ The options are under `clips:` in `config.yaml`, and in Tune → **Clips**:
 
 Clips are auto-levelled like the photos, with one stretch for the whole clip so it doesn't flicker. Thumbnails, the sorter's suggestions and the photo panel use a still from the middle of the clip. Clips are underlined in the Inputs boxes and marked ▶ in the sorter. A render decodes the frames it needs from each clip once, before drawing, into its scratch folder (removed when it finishes), and the log says how long that took. The EDL's `clip` and `layer_clip` columns give the clip's frame number for each frame that shows one. Without clips the film is exactly what it was before.
 
+#### Long videos are cut into pieces
+
+A long video is cut into pieces automatically: `IMG_1234.MOV` becomes `IMG_1234_p01.MOV`, `IMG_1234_p02.MOV` and so on, in the folder it landed in. This happens when the video is longer than 10 s and lands in the inbox or a pool by any route (Add…, a drop, the Photos import, or a copy in Finder). Each piece is a clip of its own. The sorter suggests a pool for each one, so a walk that goes from bright sky to dark undergrowth ends up partly in `bright` and partly in `dark`, and each piece takes its own share of the cuts. One long clip would sit in one pool as one photo among fifty.
+
+- **Where it cuts:** about every 4 s, moved to wherever the picture changes most within a second or so of that point. An edited video is always cut on its hard cuts, so each shot starts its own piece. A sudden lighting change in one continuous take counts as a hard cut too.
+- **How:** iPhone videos have a keyframe every second, so the pieces are stream copies. Nothing is re-encoded and nothing is lost. A 3-minute 1080p video takes about 15 s.
+- **When it re-encodes:** if a hard cut falls between keyframes, or a piece wouldn't play every frame (open-GOP HEVC), the video is re-encoded so the pieces start exactly where they should. SDR becomes H.264; HDR becomes 10-bit HEVC and stays HDR. Rotated videos come out upright.
+- **The safety check:** before anything moves, the pieces are checked to play every frame of the video exactly once.
+- **What carries over:** your hand crop and sets go from the original to every piece. The pieces have no sound and no metadata (no location).
+- **The original:** it moves to `.work/split/<when>/` and is never deleted. `.work/split/index.json` records which pieces came from it. Adding the same video again is refused, so you never get a second set of pieces.
+- **While it runs:** the sorter's top line says what is being cut, and the dashboard lists it as a job. A file still being copied in is left alone until its size stops changing.
+
+Tune → **Clips** has **cut long videos** (off: a video stays one clip however long), **longer than** (10 s) and **piece length** (4 s). These are `clips.split.enabled`, `longer_than` and `seconds`. Changing them doesn't re-cut videos that are already in pieces. **skip start** applies to every piece, so keep it at 0 if your long videos are cut up.
+
+From the terminal:
+
+```
+~/ascii-film/film split --dry-run                 # where the cuts would go, changing nothing
+~/ascii-film/film split                           # cut every long video in the inbox and the pools
+~/ascii-film/film split images/bright/IMG_1.MOV --seconds 2   # just this one, even if it's short
+```
+
 ### A background video instead of black
 
 Between and around the shots the film is black: before the first hit, after a shot fades out, and in silence. Put a clip at `background/video.mov` (or use *Add…* on the dashboard's **background video** box) and it plays there instead. The cuts don't change at all. Only what fills the black does.
@@ -228,6 +250,6 @@ That analyses the track, renders the full film, a `--debug` film and a 13-17 s p
 
 ## Code
 
-`soundfilm/`: `analysis.py` (librosa features, `analysis.json`), `score.py` (the mapping rules, one decision per frame), `sets.py` (photo sets and track sections), `clips.py` (video clips in the pools), `background.py` (the video instead of black), `title.py` (the title card), `frames.py` (draws a frame: crop, layer, colour, exposure, then `ascii_film`, then grain and jitter), `render.py` (parallel segments → x264 → mux), `debug.py` (overlay), `plot.py`, `verify.py`, `testgen.py`, `dashboard.py` + `web/index.html`, `web/sort.html` and `web/drag.js` (`./film dashboard`), `__main__.py` (the `./film` command).
+`soundfilm/`: `analysis.py` (librosa features, `analysis.json`), `score.py` (the mapping rules, one decision per frame), `sets.py` (photo sets and track sections), `clips.py` (video clips in the pools), `splitclips.py` (long videos cut into pieces), `background.py` (the video instead of black), `title.py` (the title card), `frames.py` (draws a frame: crop, layer, colour, exposure, then `ascii_film`, then grain and jitter), `render.py` (parallel segments → x264 → mux), `debug.py` (overlay), `plot.py`, `verify.py`, `testgen.py`, `dashboard.py` + `web/index.html`, `web/sort.html` and `web/drag.js` (`./film dashboard`), `__main__.py` (the `./film` command).
 
 Speed: about 190 frames/s at 1080p on an Apple M5 Pro, so a 3-minute film takes about 25 s.

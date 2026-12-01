@@ -32,7 +32,7 @@ import numpy as np
 import ascii_film as af
 import dashboard as ascii_dashboard          # the ./ascii dashboard: reuse its HTTP plumbing (video range requests)
 
-from . import analysis, background, clips, config, photos, plot, render, score, sets, verify
+from . import analysis, background, clips, config, photos, plot, render, score, sets, splitclips, verify
 
 WEB = Path(__file__).resolve().parent / "web"
 POOL_EXTS = af.IMAGE_EXTS | af.VIDEO_EXTS      # what a pool (or the inbox) takes: photos and clips
@@ -85,6 +85,12 @@ class Jobs:
     def active(self, kind: str) -> bool:
         with self.cv:
             return any(j["kind"] == kind and j["status"] in ("queued", "running") for j in self.items)
+
+    def last(self, kind: str) -> dict | None:
+        """The newest job of a kind, as the page sees it."""
+        with self.cv:
+            j = next((j for j in reversed(self.items) if j["kind"] == kind), None)
+            return {k: j[k] for k in ("id", "status", "label", "result", "error")} if j else None
 
     def busy(self) -> bool:
         with self.cv:
@@ -300,6 +306,8 @@ def state() -> dict:
     except (SystemExit, OSError) as e:
         out["config"] = {"path": str(config.config_path(ROOT, CONFIG_ARG)), "error": str(e)}
         return out
+    if split_soon(cfg):
+        out["jobs"], out["busy"] = JOBS.public(), JOBS.busy()
     track = _track(cfg)
     out["config"] = {"path": str(cpath), "warnings": warns, "shared": cpath.parent != ROOT,
                      "builtin": cpath == config.DEFAULTS_FILE, "mtime": _mtime(cpath)}
@@ -478,6 +486,11 @@ def add_file(to: str, name: str, write, replace: bool = False, old: str | None =
     try:
         with open(tmp, "wb") as f:
             write(f)
+        if dest.parent.name in splitclips.FOLDERS and clips.is_clip(dest):
+            done = splitclips.already_split(ROOT, dest.name, tmp.stat().st_size)
+            if done:
+                raise Refused(f"{dest.name} was cut into {len(done['pieces'])} pieces before (from {done['from']}); "
+                              f"the original is kept in {done['kept']}")
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         try:
             for o in olds:
@@ -874,7 +887,9 @@ def act_reveal(req: dict) -> dict:
 
 def photo_listing() -> dict:
     cfg, _, _ = load_cfg()
+    split_soon(cfg)
     out = photos.listing(ROOT, cfg)
+    out["splitting"], out["split_last"] = JOBS.active("split"), JOBS.last("split")
     if out["unscored"] and not JOBS.active("score"):
         JOBS.submit("score", f"score {out['unscored']} photos for suggestions", _score_job)
     out["scoring"] = JOBS.active("score")
@@ -887,6 +902,36 @@ def _score_job(job):
     todo = photos.unscored(ROOT, cfg)
     n = photos.score_photos(ROOT, todo, progress=lambda d, t: job.__setitem__("progress", d / max(1, t)))
     print(f"scored {n} photos")
+
+
+def split_soon(cfg: dict) -> bool:
+    """Queue a job that cuts the long videos in the inbox and the pools into pieces, when there are any
+    (splitclips.py). True while one is queued or running. Called on every poll, so a video copied in by Finder
+    is noticed too; a copy still coming in is left alone until its size stops changing."""
+    if JOBS.active("split"):
+        return True
+    try:
+        todo = splitclips.candidates(ROOT, cfg)
+    except Exception:                                   # never let this break the page
+        traceback.print_exc()
+        return False
+    if not todo:
+        return False
+    names = ", ".join(p.name for p in todo[:2]) + (f" and {len(todo) - 2} more" if len(todo) > 2 else "")
+    JOBS.submit("split", f"cut {names} into pieces", _split_job)
+    return True
+
+
+def _split_job(job):
+    cfg = _fresh_cfg()
+    r = splitclips.split_all(ROOT, cfg, settle=splitclips.SETTLE,
+                             progress=lambda d, t: job.__setitem__("progress", 0.85 * d / max(1, t)))
+    todo = photos.unscored(ROOT, cfg)
+    if todo:                                            # suggestions for the new pieces
+        photos.score_photos(ROOT, todo, progress=lambda d, t: job.__setitem__("progress", 0.85 + 0.15 * d / max(1, t)))
+    if r["errors"] and not r["split"]:
+        raise SystemExit("; ".join(r["errors"]))
+    return {"cut": len(r["split"]), "pieces": r["pieces"], "errors": r["errors"]}
 
 
 def act_move(req: dict) -> dict:
@@ -914,10 +959,11 @@ def act_import(req: dict) -> dict:
         r = photos.import_from_photos(ROOT, cfg, source,
                                       progress=lambda d, t: job.__setitem__("progress", 0.8 * d / max(1, t)))
         print(f"added {len(r['added'])} photos and clips to the inbox")
+        cut = splitclips.split_all(ROOT, cfg)
         todo = photos.unscored(ROOT, cfg)
         if todo:
             photos.score_photos(ROOT, todo, progress=lambda d, t: job.__setitem__("progress", 0.8 + 0.2 * d / max(1, t)))
-        return {"added": len(r["added"])}
+        return {"added": len(r["added"]), "cut": len(cut["split"]), "pieces": cut["pieces"]}
     return JOBS.submit("import", label, fn)
 
 

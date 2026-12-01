@@ -329,7 +329,21 @@ async function load() {
   L.sets = L.sets || [];
   const refs = new Set(L.photos.map(p => p.ref));
   for (const r of [...sel]) if (!refs.has(r)) sel.delete(r);
+  showSplit();
   draw();
+}
+let splitKnown = null;          // long videos are cut into pieces in the background: say so when one finishes
+function showSplit() {
+  const j = L.split_last;
+  if (!j || j.status === 'queued' || j.status === 'running') { if (splitKnown === null) splitKnown = ''; return; }
+  if (splitKnown === null) { splitKnown = j.id; return; }   // it finished before this page opened
+  if (splitKnown === j.id) return;
+  splitKnown = j.id;
+  if (j.status === 'error') { toast(`${j.label}: ${j.error}`, 'err'); return; }
+  const r = j.result || {};
+  if (r.pieces) toast(`Cut ${r.cut} long video${r.cut > 1 ? 's' : ''} into ${r.pieces} pieces, each with its own suggestion. The original${r.cut > 1 ? 's are' : ' is'} kept in .work/split/.`);
+  for (const e of r.errors || []) toast(e, 'err');
+  usageSoon(0);
 }
 function draw() {
   const c = L.counts, all = Object.values(c).reduce((a, b) => a + b, 0);
@@ -360,7 +374,8 @@ function draw() {
     : `No photos in ${tab}${setFilter === '*' ? '' : setFilter === '-' ? ' outside every set' : ` in the set “${esc(setFilter)}”`}.`;
   const n = sel.size;
   $('#nsel').textContent = n ? `${n} selected` : (v.length ? 'nothing selected (keys act on the outlined one)' : 'nothing selected');
-  if (!watching && !adding) $('#job').textContent = L.unscored ? `working out suggestions for ${L.unscored} photos…` : '';
+  if (!watching && !adding) $('#job').textContent = L.splitting && L.split_last ? `${L.split_last.label}…`
+    : L.unscored ? `working out suggestions for ${L.unscored} photos…` : '';
   document.body.classList.toggle('whole', view === 'whole');
   if (zoomAt !== null) drawZoom();
 }
@@ -626,7 +641,7 @@ async function watchJob(id) {
     $('#job').textContent = j.status === 'running' ? `${j.label}: ${Math.round(j.progress * 100)}%` : `${j.label}: ${j.status}`;
     if (j.status === 'done' || j.status === 'error') {
       if (j.status === 'error') toast(`${j.label}: ${j.error}`, 'err');
-      else toast(`${j.label}: done${j.result && j.result.added !== undefined ? `, ${j.result.added} new photos in the inbox` : ''}`);
+      else toast(`${j.label}: done${j.result && j.result.added !== undefined ? `, ${j.result.added} new photos in the inbox` : ''}${j.result && j.result.cut ? `; ${j.result.cut} long video${j.result.cut > 1 ? 's' : ''} cut into ${j.result.pieces} pieces` : ''}`);
       setTimeout(() => { if (watching === id) $('#job').textContent = ''; }, 4000);
       watching = null; await load(); usageSoon(0); break;
     }
@@ -843,7 +858,7 @@ setInterval(() => { if (document.visibilityState === 'visible' && zoomAt === nul
   setTimeout(async () => {
     if (!watching && zoomAt === null && document.visibilityState === 'visible') await load();
     poll();
-  }, L && L.unscored ? 2000 : 6000);
+  }, L && (L.unscored || L.splitting) ? 2000 : 6000);
 })();
 </script>
 </body>

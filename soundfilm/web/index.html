@@ -924,7 +924,10 @@ const TUNE = [
     {p: 'clips.enabled', label: 'use clips', kind: 'bool', hint: 'Off: the film leaves the clips in bright/texture/dark out and cuts only to photos.'},
     {p: 'clips.clock', label: 'timing', kind: 'select', options: ['shots', 'film', 'random'], hint: 'shots: a clip only moves while it is on screen, so each cut to it carries on where the last stopped. film: every clip runs under the whole film; each cut is a window onto it. random: each cut starts somewhere new.'},
     R('clips.speed', 'speed', 0, 4, 0.05, '1 = real time, 0.5 = half speed, 2 = twice as fast, 0 = a still from the clip.'),
-    R('clips.start', 'skip start (s)', 0, 10, 0.1, 'Seconds left out at the start of every clip (the shake as you press record). A clip loops at its end.'),
+    R('clips.start', 'skip start (s)', 0, 10, 0.1, 'Seconds left out at the start of every clip (the shake as you press record), pieces of a long video included. A clip loops at its end.'),
+    {p: 'clips.split.enabled', label: 'cut long videos', kind: 'bool', hint: 'A video longer than the length below that lands in the inbox or a pool is cut into pieces, each a clip of its own with its own pool suggestion. Lossless (no re-encode) for iPhone videos. The original is kept in .work/split/. Videos already cut stay cut.'},
+    R('clips.split.longer_than', 'longer than (s)', 5, 120, 1, 'Shorter videos stay one clip.'),
+    R('clips.split.seconds', 'piece length (s)', 1, 30, 0.5, 'About how long each piece is. A piece ends where the picture changes most nearby, and always on a hard cut in an edited video.'),
   ]},
   {group: 'Title card', note: 'your words in a corner before the film, over the background video, in silence', items: [
     {p: 'title.text', label: 'text', kind: 'textarea', placeholder: 'the title\nby you', hint: 'The words, line by line. Empty: no title card. A full render starts with it, and so does a preview from 0 s.'},

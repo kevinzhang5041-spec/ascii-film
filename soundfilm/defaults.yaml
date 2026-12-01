@@ -75,7 +75,13 @@ clips:                          # video clips in images/bright, texture and dark
                                 # window onto it | random: each cut starts somewhere new in the clip
   speed: 1.0                    # 1 = real time, 0.5 = half speed, 2 = twice as fast, 0 = a still from the clip
   start: 0.0                    # seconds skipped at the start of every clip (the shake as you press record);
-                                # a clip loops at its end
+                                # a clip loops at its end (pieces of a long video count as clips too)
+  split:                        # a long video in the inbox or a pool is cut into pieces, each a clip of its own,
+                                # so each can be sorted into its own pool (the original goes to .work/split/)
+    enabled: true               # false: a video stays one clip however long it is
+    longer_than: 10.0           # seconds: shorter videos stay whole
+    seconds: 4.0                # about how long each piece is; it ends where the picture changes most nearby,
+                                # and always on a hard cut in an edited video
 
 background:                     # a video instead of the black between and around the shots (paths.background)
   enabled: true                 # nothing changes until there is a video; false: black as before
